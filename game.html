@@ -1,0 +1,302 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mehran Gaming 3D Racer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#87b8df;font-family:Arial}
+canvas{display:block}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.info{background:#101820e8;color:white;padding:12px;border-radius:10px;font-weight:bold}
+#start{position:fixed;top:45%;left:50%;transform:translate(-50%,-50%);padding:16px 35px;background:#e32636;color:white;border:0;border-radius:10px;font-size:22px;font-weight:bold}
+#help{position:fixed;top:56%;left:0;right:0;text-align:center;color:white;font-weight:bold;text-shadow:0 2px 5px black}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 15px}
+.group{display:flex;gap:10px}
+button.control{width:70px;height:62px;border:0;border-radius:12px;background:#101820dd;color:white;font-weight:bold;font-size:18px;touch-action:none}
+#gas{background:#128348}
+#brake{background:#bd2735}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="info">SCORE: <span id="score">0</span></div>
+ <div class="info">SPEED: <span id="speed">0</span> KM/H</div>
+ <div class="info">COINS: <span id="coins">0</span></div>
+</div>
+<button id="start">START RACE</button>
+<div id="help">USE ARROW KEYS OR BUTTONS TO DRIVE</div>
+<div id="controls">
+ <div class="group">
+  <button class="control" id="left">◀</button>
+  <button class="control" id="right">▶</button>
+ </div>
+ <div class="group">
+  <button class="control" id="brake">BRAKE</button>
+  <button class="control" id="gas">GAS</button>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x91c5e9);
+scene.fog=new THREE.Fog(0x91c5e9,70,230);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+camera.position.set(0,7,13);
+camera.lookAt(0,0,-10);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x555566,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-15,30,20);
+sun.castShadow=true;
+scene.add(sun);
+
+function box(w,h,d,color,x,y,z){
+ const m=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),
+  new THREE.MeshStandardMaterial({color,roughness:.65,metalness:.15})
+ );
+ m.position.set(x,y,z);
+ m.castShadow=true;
+ m.receiveShadow=true;
+ scene.add(m);
+ return m;
+}
+
+// Ground and wide asphalt
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(500,500),
+ new THREE.MeshStandardMaterial({color:0x777777})
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.15;
+scene.add(ground);
+
+const road= new THREE.Mesh(
+ new THREE.PlaneGeometry(18,500),
+ new THREE.MeshStandardMaterial({color:0x17191d,roughness:.95})
+);
+road.rotation.x=-Math.PI/2;
+road.position.set(0,0,-100);
+scene.add(road);
+
+// Road edges
+for(const x of [-8.7,8.7]){
+ box(.5,.12,500,0xb5b5b5,x,-.01,-100);
+ box(.15,.03,500,0xffffff,x>0?8.05:-8.05,.03,-100);
+}
+
+// Lane lines which visibly move toward the player
+const markings=[];
+for(let z=-320;z<20;z+=12){
+ for(const x of [-3,3]){
+  const m=box(.14,.025,6,0xffffff,x,.025,z);
+  markings.push(m);
+ }
+}
+
+// Roadside scenery without trees
+for(let z=-300;z<50;z+=20){
+ for(const side of [-1,1]){
+  box(1.3,.7,1.2,0x777777,side*11,.35,z);
+  box(.18,1.1,1.5,0xe5e5e5,side*10,.55,z);
+ }
+}
+
+// Car creation
+function makeCar(color){
+ const car=new THREE.Group();
+ const paint=new THREE.MeshStandardMaterial({color,metalness:.5,roughness:.28});
+ const glass=new THREE.MeshStandardMaterial({color:0x9bc7dd,metalness:.4,roughness:.15});
+ const black=new THREE.MeshStandardMaterial({color:0x101010,roughness:.9});
+ const chrome=new THREE.MeshStandardMaterial({color:0xaaaaaa,metalness:.8});
+ function part(g,mat,x,y,z){
+  const m=new THREE.Mesh(g,mat);
+  m.position.set(x,y,z);
+  m.castShadow=true;
+  car.add(m);
+  return m;
+ }
+
+ // Main car body
+ part(new THREE.BoxGeometry(2, .65, 4.1),paint,0,.8,0);
+ part(new THREE.BoxGeometry(1.65,.72,2.05),paint,0,1.42,-.25);
+ part(new THREE.BoxGeometry(1.48,.48,1.65),glass,0,1.48,-.28);
+
+ // Front bumper, rear bumper and lights
+ part(new THREE.BoxGeometry(1.85,.18,.16),chrome,0,.53,-2.1);
+ part(new THREE.BoxGeometry(1.85,.18,.16),chrome,0,.53,2.1);
+ for(const x of [-.65,.65]){
+  part(new THREE.BoxGeometry(.4,.18,.08),0xffffff===0?black:new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x666666}),x,.92,-2.12);
+  part(new THREE.BoxGeometry(.4,.18,.08),new THREE.MeshStandardMaterial({color:0xff2222,emissive:0x550000}),x,.9,2.12);
+ }
+
+ // Four wheels with visible rims
+ car.userData.wheels=[];
+ for(const x of [-1.03,1.03]){
+  for(const z of [-1.35,1.35]){
+   const wheel=part(new THREE.CylinderGeometry(.42,.42,.26,24),black,x,.48,z);
+   wheel.rotation.z=Math.PI/2;
+   car.userData.wheels.push(wheel);
+   const rim=part(new THREE.CylinderGeometry(.23,.23,.28,20),chrome,x,.48,z);
+   rim.rotation.z=Math.PI/2;
+  }
+ }
+ scene.add(car);
+ return car;
+}
+
+const player=makeCar(0xe32636);
+player.position.set(0,0,4);
+
+// Traffic
+const traffic=[];
+const colors=[0xffffff,0x1766cc,0xf2bd22,0x222222,0x16a085];
+const lanes=[-5.4,-1.8,1.8,5.4];
+
+function addTraffic(z){
+ const car=makeCar(colors[Math.floor(Math.random()*colors.length)]);
+ car.scale.set(.9,.9,.9);
+ car.position.set(lanes[Math.floor(Math.random()*4)],0,z);
+ traffic.push(car);
+}
+for(let i=0;i<8;i++)addTraffic(-40-i*38);
+
+// Coins
+const coins=[];
+const coinMat=new THREE.MeshStandardMaterial({color:0xffd000,metalness:.8,roughness:.2});
+function addCoin(z){
+ const c=new THREE.Mesh(new THREE.TorusGeometry(.45,.12,12,24),coinMat);
+ c.position.set(lanes[Math.floor(Math.random()*4)],1.2,z);
+ scene.add(c);
+ coins.push(c);
+}
+for(let i=0;i<12;i++)addCoin(-30-i*30);
+
+let lane=2,speed=0,score=0,coinCount=0;
+let running=false,gas=false,brake=false;
+
+function hud(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("speed").textContent=Math.round(speed*12);
+ document.getElementById("coins").textContent=coinCount;
+}
+function startGame(){
+ score=0;coinCount=0;speed=0;lane=2;
+ player.position.set(0,0,4);
+ traffic.forEach(c=>scene.remove(c));
+ coins.forEach(c=>scene.remove(c));
+ traffic.length=0;coins.length=0;
+ for(let i=0;i<8;i++)addTraffic(-40-i*38);
+ for(let i=0;i<12;i++)addCoin(-30-i*30);
+ running=true;
+ document.getElementById("start").style.display="none";
+ document.getElementById("help").style.display="none";
+ hud();
+}
+function left(){if(running)lane=Math.max(0,lane-1)}
+function right(){if(running)lane=Math.min(3,lane+1)}
+
+document.getElementById("start").onclick=startGame;
+document.getElementById("left").onpointerdown=left;
+document.getElementById("right").onpointerdown=right;
+
+function hold(id,down,up){
+ const b=document.getElementById(id);
+ b.onpointerdown=e=>{e.preventDefault();down()};
+ b.onpointerup=up;
+ b.onpointerleave=up;
+ b.onpointercancel=up;
+}
+hold("gas",()=>gas=true,()=>gas=false);
+hold("brake",()=>brake=true,()=>brake=false);
+
+addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")left();
+ if(e.key==="ArrowRight"||e.key==="d")right();
+ if(e.key==="ArrowUp"||e.key==="w")gas=true;
+ if(e.key==="ArrowDown"||e.key==="s")brake=true;
+});
+addEventListener("keyup",e=>{
+ if(e.key==="ArrowUp"||e.key==="w")gas=false;
+ if(e.key==="ArrowDown"||e.key==="s")brake=false;
+});
+
+function endGame(){
+ running=false;
+ document.getElementById("start").textContent="PLAY AGAIN";
+ document.getElementById("start").style.display="block";
+ document.getElementById("help").textContent="GAME OVER — YOUR SCORE: "+score;
+ document.getElementById("help").style.display="block";
+}
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+
+ if(running){
+  if(gas)speed=Math.min(speed+dt*7,18);
+  else speed=Math.max(speed-dt*2,7);
+  if(brake)speed=Math.max(0,speed-dt*18);
+
+  player.position.x+=(lanes[lane]-player.position.x)*Math.min(1,dt*7);
+  player.userData.wheels.forEach(w=>w.rotation.x+=speed*dt*2);
+
+  // Road lines move toward the camera
+  markings.forEach(m=>{
+   m.position.z+=speed*dt*2;
+   if(m.position.z>15)m.position.z-=340;
+  });
+
+  traffic.forEach(c=>{
+   c.position.z+=speed*dt*2.1;
+   c.userData.wheels.forEach(w=>w.rotation.x+=speed*dt*2);
+   if(c.position.z>15){
+    c.position.z=-260-Math.random()*80;
+    c.position.x=lanes[Math.floor(Math.random()*4)];
+    score+=10;
+   }
+   if(Math.abs(c.position.z-4)<3.1 &&
+      Math.abs(c.position.x-player.position.x)<1.5){
+    endGame();
+   }
+  });
+
+  coins.forEach(c=>{
+   c.position.z+=speed*dt*2.1;
+   c.rotation.y+=dt*3;
+   if(c.position.z>2&&c.position.z<6&&Math.abs(c.position.x-player.position.x)<1.5){
+    c.position.z=-300-Math.random()*100;
+    coinCount++;
+    score+=25;
+   }
+  });
+  score+=Math.floor(dt*speed);
+  hud();
+ }
+
+ camera.position.x+=(player.position.x*.25-camera.position.x)*dt*3;
+ camera.lookAt(player.position.x*.2,.3,-9);
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
