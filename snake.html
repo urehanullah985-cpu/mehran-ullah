@@ -1,0 +1,489 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mehran Gaming - Snake Adventure</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body {
+  min-height: 100vh;
+  background: radial-gradient(circle at top, #183b42, #07111b 65%);
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 18px 10px;
+  overflow-x: hidden;
+}
+
+h1 {
+  color: #39f5b5;
+  font-size: 30px;
+  margin: 10px 0;
+  text-shadow: 0 0 15px #00ffae;
+}
+
+.subtitle {
+  color: #a8c8ca;
+  margin-bottom: 15px;
+}
+
+.stats {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px auto;
+}
+
+.stat {
+  background: #142a35;
+  border: 1px solid #39f5b5;
+  border-radius: 12px;
+  padding: 10px 17px;
+  min-width: 90px;
+}
+
+.stat span {
+  display: block;
+  color: #39f5b5;
+  font-size: 21px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.game-area {
+  max-width: 460px;
+  margin: 15px auto;
+  padding: 10px;
+  border: 2px solid #39f5b5;
+  border-radius: 18px;
+  background: #0b1b25;
+  box-shadow: 0 0 25px #00c78a55;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #102b2b;
+  touch-action: none;
+}
+
+button {
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #39f5b5, #00a9d8);
+  color: #061a20;
+  font-size: 16px;
+  font-weight: bold;
+  padding: 13px 20px;
+  margin: 7px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+button:active {
+  transform: scale(.95);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, 65px);
+  justify-content: center;
+  gap: 8px;
+  margin: 15px auto;
+}
+
+.controls button {
+  padding: 14px 0;
+  font-size: 22px;
+  margin: 0;
+}
+
+.message {
+  color: #39f5b5;
+  min-height: 25px;
+  margin: 10px;
+}
+
+.instructions {
+  color: #a8c8ca;
+  font-size: 13px;
+  margin: 15px auto;
+  max-width: 400px;
+  line-height: 1.6;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🐍 SNAKE ADVENTURE</h1>
+<p class="subtitle">MEHRAN GAMING</p>
+
+<div class="stats">
+  <div class="stat">SCORE <span id="score">0</span></div>
+  <div class="stat">LEVEL <span id="level">1</span></div>
+  <div class="stat">BEST <span id="best">0</span></div>
+</div>
+
+<div class="game-area">
+  <canvas id="game" width="400" height="400"></canvas>
+</div>
+
+<p class="message" id="message">Press START to begin your adventure!</p>
+
+<button onclick="startGame()">▶ START GAME</button>
+<button onclick="pauseGame()">Ⅱ PAUSE</button>
+
+<div class="controls">
+  <span></span>
+  <button onclick="changeDirection(0,-1)">⬆</button>
+  <span></span>
+
+  <button onclick="changeDirection(-1,0)">⬅</button>
+  <button onclick="changeDirection(0,1)">⬇</button>
+  <button onclick="changeDirection(1,0)">➡</button>
+</div>
+
+<p class="instructions">
+  Keyboard: Arrow Keys or WASD<br>
+  Mobile: Swipe on the game screen or use the buttons.<br>
+  Every 5 apples increases your level.
+</p>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const tile = 20;
+const total = 20;
+
+let snake = [];
+let apple = {};
+let direction = {x:1,y:0};
+let nextDirection = {x:1,y:0};
+let score = 0;
+let level = 1;
+let timer = null;
+let running = false;
+let paused = false;
+let best = 0;
+
+try {
+  best = Number(localStorage.getItem("mehranSnakeBest")) || 0;
+} catch(e) {}
+
+document.getElementById("best").textContent = best;
+
+function speedForLevel() {
+  const speeds = [190, 180, 170, 150, 130];
+  return speeds[Math.min(level - 1, 4)];
+}
+
+function makeApple() {
+  let position;
+  do {
+    position = {
+      x: Math.floor(Math.random() * total),
+      y: Math.floor(Math.random() * total)
+    };
+  } while (snake.some(p => p.x === position.x && p.y === position.y));
+
+  apple = position;
+}
+
+function startGame() {
+  clearInterval(timer);
+
+  snake = [
+    {x:8,y:10},
+    {x:7,y:10},
+    {x:6,y:10},
+    {x:5,y:10}
+  ];
+
+  direction = {x:1,y:0};
+  nextDirection = {x:1,y:0};
+  score = 0;
+  level = 1;
+  running = true;
+  paused = false;
+
+  makeApple();
+  updateStats();
+
+  document.getElementById("message").textContent = "Level 1 - Good luck!";
+  draw();
+  runTimer();
+}
+
+function runTimer() {
+  clearInterval(timer);
+  timer = setInterval(update, speedForLevel());
+}
+
+function changeDirection(x,y) {
+  if (!running || paused) return;
+
+  if (x === -direction.x && y === -direction.y) return;
+
+  nextDirection = {x,y};
+}
+
+function update() {
+  if (!running || paused) return;
+
+  direction = nextDirection;
+
+  const head = {
+    x: snake[0].x + direction.x,
+    y: snake[0].y + direction.y
+  };
+
+  const eating = head.x === apple.x && head.y === apple.y;
+
+  if (
+    head.x < 0 || head.x >= total ||
+    head.y < 0 || head.y >= total ||
+    snake.some((part, index) =>
+      index < snake.length - (eating ? 0 : 1) &&
+      part.x === head.x && part.y === head.y
+    )
+  ) {
+    gameOver();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (eating) {
+    score += 10;
+
+    const newLevel = Math.min(5, Math.floor(score / 50) + 1);
+
+    if (newLevel > level) {
+      level = newLevel;
+      document.getElementById("message").textContent =
+        "Amazing! Welcome to Level " + level + "!";
+      runTimer();
+    }
+
+    makeApple();
+    updateStats();
+  } else {
+    snake.pop();
+  }
+
+  draw();
+}
+
+function updateStats() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("level").textContent = level;
+
+  if (score > best) {
+    best = score;
+    document.getElementById("best").textContent = best;
+    try {
+      localStorage.setItem("mehranSnakeBest", best);
+    } catch(e) {}
+  }
+}
+
+function drawBackground() {
+  ctx.fillStyle = "#102b2b";
+  ctx.fillRect(0,0,400,400);
+
+  ctx.strokeStyle = "#ffffff0c";
+  ctx.lineWidth = 1;
+
+  for (let i=0; i<=400; i+=20) {
+    ctx.beginPath();
+    ctx.moveTo(i,0);
+    ctx.lineTo(i,400);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0,i);
+    ctx.lineTo(400,i);
+    ctx.stroke();
+  }
+}
+
+function drawApple() {
+  const x = apple.x * tile + 10;
+  const y = apple.y * tile + 11;
+
+  ctx.save();
+
+  ctx.shadowColor = "#ff3030";
+  ctx.shadowBlur = 14;
+
+  ctx.fillStyle = "#ed263b";
+  ctx.beginPath();
+  ctx.arc(x,y,8,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = "#ff8c99";
+  ctx.beginPath();
+  ctx.arc(x-3,y-3,2,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#9b622c";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x,y-7);
+  ctx.lineTo(x+2,y-13);
+  ctx.stroke();
+
+  ctx.fillStyle = "#39e68a";
+  ctx.beginPath();
+  ctx.ellipse(x+6,y-10,5,2,0.4,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawSnake() {
+  snake.forEach((part,index) => {
+    const x = part.x * tile;
+    const y = part.y * tile;
+    const gradient = ctx.createLinearGradient(x,y,x+tile,y+tile);
+
+    if (index === 0) {
+      gradient.addColorStop(0,"#c1ffe1");
+      gradient.addColorStop(1,"#00c77c");
+    } else {
+      gradient.addColorStop(0,"#43efaa");
+      gradient.addColorStop(1,"#008f70");
+    }
+
+    ctx.fillStyle = gradient;
+    ctx.shadowColor = "#00ffae";
+    ctx.shadowBlur = index === 0 ? 12 : 5;
+
+    ctx.beginPath();
+    ctx.roundRect(x+1,y+1,18,18,7);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    if (index === 0) {
+      let eyes;
+
+      if (direction.x === 1) eyes = [[x+14,y+6],[x+14,y+14]];
+      else if (direction.x === -1) eyes = [[x+5,y+6],[x+5,y+14]];
+      else if (direction.y === -1) eyes = [[x+6,y+5],[x+14,y+5]];
+      else eyes = [[x+6,y+14],[x+14,y+14]];
+
+      eyes.forEach(p => {
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.arc(p[0],p[1],3,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = "#10202b";
+        ctx.beginPath();
+        ctx.arc(p[0]+1,p[1],1.5,0,Math.PI*2);
+        ctx.fill();
+      });
+    } else {
+      ctx.fillStyle = "#d0ffe9";
+      ctx.beginPath();
+      ctx.arc(x+10,y+10,2,0,Math.PI*2);
+      ctx.fill();
+    }
+  });
+}
+
+function draw() {
+  drawBackground();
+  drawApple();
+  drawSnake();
+}
+
+function pauseGame() {
+  if (!running) return;
+
+  paused = !paused;
+
+  if (paused) {
+    clearInterval(timer);
+    document.getElementById("message").textContent = "Game Paused";
+  } else {
+    document.getElementById("message").textContent = "Keep going!";
+    runTimer();
+  }
+}
+
+function gameOver() {
+  clearInterval(timer);
+  running = false;
+  paused = false;
+
+  document.getElementById("message").textContent =
+    "GAME OVER! Your score: " + score;
+
+  draw();
+}
+
+document.addEventListener("keydown", e => {
+  const keys = {
+    ArrowUp:[0,-1],
+    ArrowDown:[0,1],
+    ArrowLeft:[-1,0],
+    ArrowRight:[1,0],
+    w:[0,-1], W:[0,-1],
+    s:[0,1], S:[0,1],
+    a:[-1,0], A:[-1,0],
+    d:[1,0], D:[1,0]
+  };
+
+  if (keys[e.key]) {
+    e.preventDefault();
+    changeDirection(...keys[e.key]);
+  }
+});
+
+let startX = 0;
+let startY = 0;
+
+canvas.addEventListener("pointerdown", e => {
+  startX = e.clientX;
+  startY = e.clientY;
+});
+
+canvas.addEventListener("pointerup", e => {
+  const diffX = e.clientX - startX;
+  const diffY = e.clientY - startY;
+
+  if (Math.max(Math.abs(diffX),Math.abs(diffY)) < 20) return;
+
+  if (Math.abs(diffX) > Math.abs(diffY)) {
+    changeDirection(diffX > 0 ? 1 : -1,0);
+  } else {
+    changeDirection(0,diffY > 0 ? 1 : -1);
+  }
+});
+
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+drawBackground();
+</script>
+
+</body>
+</html>
