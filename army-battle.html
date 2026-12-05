@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mehran Gaming - Army Battle</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07180d;color:white;font-family:Arial;overflow:hidden}
+canvas{width:100%;height:100vh;display:block}
+#hud{position:absolute;top:12px;width:100%;display:flex;justify-content:space-around;flex-wrap:wrap;gap:5px;pointer-events:none}
+.info{background:#102b19e8;border:1px solid #63ff91;padding:10px 13px;border-radius:10px;font-size:14px}
+#screen{position:absolute;inset:0;background:#06150cdd;display:flex;align-items:center;justify-content:center;text-align:center;z-index:5}
+.panel{background:#102819;border:2px solid #68ff91;border-radius:20px;padding:25px;width:90%;max-width:420px;box-shadow:0 0 30px #2aff6655}
+h1{color:#7cff9c;text-shadow:0 0 15px #00ff55}
+button{background:linear-gradient(90deg,#168b37,#42e878);border:0;color:white;padding:13px 20px;border-radius:12px;font-size:17px;font-weight:bold}
+#message{position:absolute;top:43%;width:100%;text-align:center;font-size:28px;color:#9cffad;text-shadow:0 0 15px #00ff55;pointer-events:none}
+#controls{position:absolute;bottom:15px;width:100%;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}
+.control{pointer-events:auto;width:65px;height:65px;border-radius:50%;background:#258c4caa;border:2px solid #8bffac;color:white;font-size:24px;touch-action:none}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+<div class="info">LEVEL: <span id="level">1</span></div>
+<div class="info">SCORE: <span id="score">0</span></div>
+<div class="info">HEALTH: <span id="health">100</span></div>
+<div class="info">ENEMIES: <span id="kills">0</span></div>
+</div>
+
+<div id="message"></div>
+
+<div id="screen">
+<div class="panel">
+<h1 id="heading">🪖 ARMY BATTLE</h1>
+<p id="description">MEHRAN GAMING</p>
+<p>Protect Your Base!</p>
+<p>Move: Arrow Keys / WASD</p>
+<p>Fire: SPACE</p>
+<button id="start">START BATTLE</button>
+</div>
+</div>
+
+<div id="controls">
+<div>
+<button class="control" id="left">◀</button>
+<button class="control" id="right">▶</button>
+</div>
+<button class="control" id="fire">⚡</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H;
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+resize();
+addEventListener("resize",resize);
+
+let running=false;
+let level=1,score=0,health=100,kills=0;
+let enemies=[],shots=[],particles=[],decor=[];
+let keys={},spawnTimer=0,fireTimer=0,last=0;
+let boss=null;
+
+const player={x:0,y:0,speed:4.5};
+
+function reset(){
+ level=1;score=0;health=100;kills=0;
+ enemies=[];shots=[];particles=[];
+ spawnTimer=0;fireTimer=0;boss=null;
+ player.x=W/2;player.y=H-100;
+ keys={};
+ updateHUD();
+}
+
+function updateHUD(){
+ document.getElementById("level").textContent=level;
+ document.getElementById("score").textContent=score;
+ document.getElementById("health").textContent=health;
+ document.getElementById("kills").textContent=kills;
+}
+
+for(let i=0;i<100;i++){
+ decor.push({
+ x:Math.random()*W,
+ y:Math.random()*H,
+ size:Math.random()*5+2
+ });
+}
+
+function background(){
+ ctx.fillStyle="#142c19";
+ ctx.fillRect(0,0,W,H);
+
+ // Battlefield ground
+ ctx.fillStyle="#203b20";
+ for(let i=0;i<decor.length;i++){
+ let d=decor[i];
+ ctx.globalAlpha=.5;
+ ctx.beginPath();
+ ctx.arc(d.x,d.y,d.size,0,Math.PI*2);
+ ctx.fill();
+ }
+ ctx.globalAlpha=1;
+
+ // Road
+ ctx.fillStyle="#293a28";
+ ctx.fillRect(W*.37,0,W*.26,H);
+
+ ctx.strokeStyle="#81956c";
+ ctx.setLineDash([25,25]);
+ ctx.lineWidth=3;
+ ctx.beginPath();
+ ctx.moveTo(W/2,0);
+ ctx.lineTo(W/2,H);
+ ctx.stroke();
+ ctx.setLineDash([]);
+}
+
+function soldier(x,y,color,enemy=false,big=false){
+ ctx.save();
+ ctx.translate(x,y);
+ let s=big?1.5:1;
+
+ // Shadow
+ ctx.fillStyle="#0008";
+ ctx.beginPath();
+ ctx.ellipse(0,13*s,17*s,7*s,0,0,Math.PI*2);
+ ctx.fill();
+
+ // Legs
+ ctx.fillStyle="#17251a";
+ ctx.fillRect(-11*s,5*s,8*s,13*s);
+ ctx.fillRect(3*s,5*s,8*s,13*s);
+
+ // Body
+ ctx.fillStyle=color;
+ ctx.fillRect(-13*s,-10*s,26*s,22*s);
+
+ // Head
+ ctx.fillStyle="#d5a77c";
+ ctx.beginPath();
+ ctx.arc(0,-16*s,10*s,0,Math.PI*2);
+ ctx.fill();
+
+ // Helmet
+ ctx.fillStyle=enemy?"#a34c42":"#347d39";
+ ctx.beginPath();
+ ctx.arc(0,-19*s,11*s,Math.PI,Math.PI*2);
+ ctx.fill();
+
+ // Energy tag blaster (cartoon)
+ ctx.fillStyle="#c6d8c6";
+ ctx.fillRect(enemy?-20*s:0,-8*s,20*s,5*s);
+
+ ctx.restore();
+}
+
+function spawnEnemy(){
+ let isBoss=level%5===0 && !boss && kills%10===0;
+ let e={
+ x:Math.random()*(W-70)+35,
+ y:-40,
+ hp:isBoss?10:1,
+ speed:isBoss?1.0:1.15+level*.12,
+ size:isBoss?1.5:1,
+ boss:isBoss,
+ color:isBoss?"#d35c42":"#a84b43"
+ };
+ enemies.push(e);
+ if(isBoss)boss=e;
+}
+
+function shoot(){
+ if(!running)return;
+ shots.push({
+ x:player.x,
+ y:player.y-25,
+ speed:9
+ });
+}
+
+function burst(x,y){
+ for(let i=0;i<12;i++){
+ let a=Math.random()*Math.PI*2;
+ let s=Math.random()*3+1;
+ particles.push({
+ x,y,
+ vx:Math.cos(a)*s,
+ vy:Math.sin(a)*s,
+ life:25,
+ color:Math.random()>.5?"#72ff9a":"#ffdb72"
+ });
+ }
+}
+
+function update(dt){
+ if(!running)return;
+ let step=dt/16.67;
+
+ // Player movement
+ if(keys.left)player.x-=player.speed*step;
+ if(keys.right)player.x+=player.speed*step;
+ if(keys.up)player.y-=player.speed*step;
+ if(keys.down)player.y+=player.speed*step;
+
+ player.x=Math.max(25,Math.min(W-25,player.x));
+ player.y=Math.max(65,Math.min(H-40,player.y));
+
+ // Continuous firing
+ if(keys.fire){
+ fireTimer+=dt;
+ if(fireTimer>230){
+ shoot();
+ fireTimer=0;
+ }
+ }else fireTimer=230;
+
+ // Enemy spawning
+ spawnTimer+=dt;
+ if(spawnTimer>Math.max(400,1500-level*70)){
+ spawnEnemy();
+ spawnTimer=0;
+ }
+
+ shots.forEach(s=>s.y-=s.speed*step);
+
+ // Enemy movement
+ enemies.forEach(e=>{
+ e.y+=e.speed*step;
+ e.x+=Math.sin(e.y*.018)*.4*step;
+
+ if(Math.hypot(e.x-player.x,e.y-player.y)<28){
+ e.y=H+100;
+ health-=10;
+ updateHUD();
+ }
+ });
+
+ // Shot collision
+ for(let i=enemies.length-1;i>=0;i--){
+ let e=enemies[i];
+
+ if(e.y>H+40){
+ enemies.splice(i,1);
+ health-=5;
+ updateHUD();
+ continue;
+ }
+
+ for(let j=shots.length-1;j>=0;j--){
+ let s=shots[j];
+
+ if(Math.hypot(e.x-s.x,e.y-s.y)<24*e.size){
+ shots.splice(j,1);
+ e.hp--;
+ burst(e.x,e.y);
+
+ if(e.hp<=0){
+ score+=e.boss?250:20;
+ kills++;
+ if(e.boss)boss=null;
+ enemies.splice(i,1);
+ updateHUD();
+ }
+ break;
+ }
+ }
+ }
+
+ shots=shots.filter(s=>s.y>-20);
+
+ particles.forEach(p=>{
+ p.x+=p.vx*step;
+ p.y+=p.vy*step;
+ p.life-=step;
+ });
+ particles=particles.filter(p=>p.life>0);
+
+ // Level progression
+ let next=Math.floor(kills/10)+1;
+ if(next>level){
+ level=next;
+ updateHUD();
+ document.getElementById("message").textContent="LEVEL "+level+" COMPLETE!";
+ setTimeout(()=>{
+ document.getElementById("message").textContent="";
+ },1500);
+ }
+
+ if(health<=0){
+ health=0;
+ running=false;
+ updateHUD();
+ document.getElementById("screen").style.display="flex";
+ document.getElementById("heading").textContent="BATTLE OVER";
+ document.getElementById("description").textContent="FINAL SCORE: "+score;
+ document.getElementById("start").textContent="PLAY AGAIN";
+ }
+}
+
+function draw(){
+ background();
+
+ // Decorative base
+ ctx.fillStyle="#d5b66a";
+ ctx.fillRect(15,15,65,12);
+ ctx.fillStyle="#426b39";
+ ctx.fillRect(15,27,65,25);
+ ctx.fillStyle="#d5b66a";
+ ctx.fillRect(W-80,15,65,12);
+ ctx.fillStyle="#426b39";
+ ctx.fillRect(W-80,27,65,25);
+
+ // Player
+ if(running)soldier(player.x,player.y,"#388b45");
+
+ enemies.forEach(e=>{
+ soldier(e.x,e.y,e.color,true,e.boss);
+ if(e.boss){
+ ctx.fillStyle="#ff4646";
+ ctx.fillRect(e.x-22,e.y-35,44,5);
+ ctx.fillStyle="#5aff85";
+ ctx.fillRect(e.x-22,e.y-35,44*e.hp/10,5);
+ }
+ });
+
+ // Straight energy shots
+ shots.forEach(s=>{
+ ctx.fillStyle="#8affb0";
+ ctx.shadowBlur=15;
+ ctx.shadowColor="#00ff66";
+ ctx.fillRect(s.x-3,s.y-13,6,22);
+ ctx.shadowBlur=0;
+ });
+
+ particles.forEach(p=>{
+ ctx.globalAlpha=p.life/25;
+ ctx.fillStyle=p.color;
+ ctx.fillRect(p.x,p.y,5,5);
+ });
+ ctx.globalAlpha=1;
+}
+
+function loop(time){
+ let dt=Math.min(time-last,40)||16;
+ last=time;
+ update(dt);
+ draw();
+ requestAnimationFrame(loop);
+}
+
+addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();
+ if(e.code==="Space")keys.fire=true;
+ if(e.key==="ArrowLeft"||e.key==="a")keys.left=true;
+ if(e.key==="ArrowRight"||e.key==="d")keys.right=true;
+ if(e.key==="ArrowUp"||e.key==="w")keys.up=true;
+ if(e.key==="ArrowDown"||e.key==="s")keys.down=true;
+});
+
+addEventListener("keyup",e=>{
+ if(e.code==="Space")keys.fire=false;
+ if(e.key==="ArrowLeft"||e.key==="a")keys.left=false;
+ if(e.key==="ArrowRight"||e.key==="d")keys.right=false;
+ if(e.key==="ArrowUp"||e.key==="w")keys.up=false;
+ if(e.key==="ArrowDown"||e.key==="s")keys.down=false;
+});
+
+function hold(id,key){
+ let el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ keys[key]=true;
+ });
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+ el.addEventListener(ev,()=>keys[key]=false);
+ });
+}
+
+hold("left","left");
+hold("right","right");
+hold("fire","fire");
+
+document.getElementById("start").onclick=()=>{
+ reset();
+ running=true;
+ document.getElementById("screen").style.display="none";
+ document.getElementById("heading").textContent="🪖 ARMY BATTLE";
+ document.getElementById("description").textContent="MEHRAN GAMING";
+};
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
