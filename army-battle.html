@@ -20,6 +20,19 @@ button{background:linear-gradient(90deg,#168b37,#42e878);border:0;color:white;pa
 </style>
 </head>
 <body>
+    <style>
+*{
+ -webkit-user-select:none;
+ user-select:none;
+ -webkit-touch-callout:none;
+ -webkit-tap-highlight-color:transparent;
+}
+body{touch-action:manipulation}
+canvas,button{touch-action:none}
+</style>
+<script>
+document.addEventListener("contextmenu",function(e){e.preventDefault();});
+</script>
 
 <canvas id="game"></canvas>
 

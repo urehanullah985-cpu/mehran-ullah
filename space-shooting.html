@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mehran Gaming - Space War</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#020518;color:white;font-family:Arial;overflow:hidden}
+canvas{display:block;width:100%;height:100vh}
+#hud{position:absolute;top:12px;width:100%;display:flex;justify-content:space-around;gap:5px;flex-wrap:wrap;pointer-events:none}
+.info{background:#091b38dd;border:1px solid #00cfff;padding:10px 13px;border-radius:12px;box-shadow:0 0 12px #008cff66;font-size:14px}
+#screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#020518dd;text-align:center;z-index:5}
+.panel{width:90%;max-width:420px;padding:28px;border:1px solid #00d9ff;border-radius:20px;background:#09152d;box-shadow:0 0 35px #008cff77}
+h1{color:#42dcff;text-shadow:0 0 15px #00bfff}
+button{background:linear-gradient(90deg,#087cff,#00dfff);border:0;color:white;padding:13px 23px;border-radius:12px;font-size:17px;font-weight:bold;cursor:pointer}
+#message{position:absolute;top:42%;width:100%;text-align:center;font-size:30px;font-weight:bold;color:#43eaff;text-shadow:0 0 20px #00aaff;pointer-events:none}
+#controls{position:absolute;bottom:15px;width:100%;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}
+.control{pointer-events:auto;width:65px;height:65px;border-radius:50%;border:2px solid #3bdfff;background:#087cff77;color:white;font-size:24px;touch-action:none}
+</style>
+</head>
+<body><style>
+*{
+ -webkit-user-select:none;
+ user-select:none;
+ -webkit-touch-callout:none;
+ -webkit-tap-highlight-color:transparent;
+}
+body{touch-action:manipulation}
+canvas,button{touch-action:none}
+</style>
+<script>
+document.addEventListener("contextmenu",function(e){e.preventDefault();});
+</script>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+<div class="info">LEVEL: <span id="level">1</span></div>
+<div class="info">SCORE: <span id="score">0</span></div>
+<div class="info">HEALTH: <span id="health">100</span>%</div>
+<div class="info">BULLETS: <span id="count">1</span></div>
+</div>
+
+<div id="message"></div>
+
+<div id="screen">
+<div class="panel">
+<h1 id="heading">🚀 SPACE WAR</h1>
+<p id="description">MEHRAN GAMING</p>
+<p>Defend the Galaxy!</p>
+<p>Move: Arrow Keys / WASD</p>
+<p>Fire: Hold SPACE</p>
+<button id="start">START MISSION</button>
+</div>
+</div>
+
+<div id="controls">
+<div>
+<button class="control" id="left">◀</button>
+<button class="control" id="right">▶</button>
+</div>
+<button class="control" id="fire">⚡</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H;
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+resize();
+addEventListener("resize",resize);
+
+let running=false;
+let score=0,level=1,health=100;
+let enemies=[],bullets=[],stars=[],particles=[];
+let enemyTimer=0,fireTimer=0,lastTime=0;
+let keys={};
+
+const player={
+ x:innerWidth/2,
+ y:innerHeight-110,
+ speed:4.5
+};
+
+function updateHUD(){
+ document.getElementById("level").textContent=level;
+ document.getElementById("score").textContent=score;
+ document.getElementById("health").textContent=health;
+ document.getElementById("count").textContent=Math.min(level,5);
+}
+
+function reset(){
+ score=0;level=1;health=100;
+ enemies=[];bullets=[];particles=[];
+ enemyTimer=0;fireTimer=0;
+ player.x=W/2;
+ player.y=H-110;
+ player.speed=4.5;
+ keys={};
+ updateHUD();
+}
+
+for(let i=0;i<140;i++){
+ stars.push({
+ x:Math.random()*W,
+ y:Math.random()*H,
+ speed:Math.random()*1.5+.3,
+ size:Math.random()*2+.5
+ });
+}
+
+function drawStars(dt){
+ ctx.fillStyle="white";
+ stars.forEach(s=>{
+ s.y+=s.speed*dt/16.67;
+ if(s.y>H){s.y=0;s.x=Math.random()*W}
+ ctx.globalAlpha=.4+Math.random()*.5;
+ ctx.fillRect(s.x,s.y,s.size,s.size);
+ });
+ ctx.globalAlpha=1;
+}
+
+function drawShip(x,y,size,color,enemy=false){
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.shadowBlur=22;
+ ctx.shadowColor=color;
+ ctx.fillStyle=color;
+ ctx.beginPath();
+
+ if(enemy){
+ ctx.moveTo(0,size);
+ ctx.lineTo(-size,size*.2);
+ ctx.lineTo(-size*.8,-size*.6);
+ ctx.lineTo(0,-size*.3);
+ ctx.lineTo(size*.8,-size*.6);
+ ctx.lineTo(size,size*.2);
+ }else{
+ ctx.moveTo(0,-size);
+ ctx.lineTo(size*.8,size*.8);
+ ctx.lineTo(0,size*.4);
+ ctx.lineTo(-size*.8,size*.8);
+ }
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.fillStyle="#d9faff";
+ ctx.beginPath();
+ ctx.ellipse(0,0,size*.19,size*.4,0,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#ff9c32";
+ ctx.shadowColor="#ff7b00";
+ ctx.fillRect(-size*.18,size*.65,size*.36,size*.45);
+ ctx.restore();
+}
+
+function explosion(x,y,big=false){
+ for(let i=0;i<(big?28:12);i++){
+ let a=Math.random()*Math.PI*2;
+ let speed=Math.random()*4+1;
+ particles.push({
+ x,y,
+ vx:Math.cos(a)*speed,
+ vy:Math.sin(a)*speed,
+ life:30+Math.random()*20,
+ color:Math.random()>.5?"#00eaff":"#ff9d32"
+ });
+ }
+}
+
+// LEVEL BASED STRAIGHT BULLETS
+function shoot(){
+ if(!running)return;
+ let amount=Math.min(level,5);
+ let spacing=13;
+
+ for(let i=0;i<amount;i++){
+ let offset=(i-(amount-1)/2)*spacing;
+ bullets.push({
+ x:player.x+offset,
+ y:player.y-25,
+ speed:10
+ });
+ }
+}
+
+function spawnEnemy(){
+ let boss=level>=3 && Math.random()<.12;
+ enemies.push({
+ x:Math.random()*(W-70)+35,
+ y:-50,
+ size:boss?34:19,
+ speed:(boss?1.1:1)+level*.18,
+ hp:boss?5:1,
+ boss
+ });
+}
+
+function update(dt){
+ if(!running)return;
+ let step=dt/16.67;
+
+ // YOUR SHIP: faster, but still controllable
+ player.speed=level<5?4.5:Math.min(6,4.5+(level-4)*.35);
+
+ if(keys.ArrowLeft||keys.a)player.x-=player.speed*step;
+ if(keys.ArrowRight||keys.d)player.x+=player.speed*step;
+ if(keys.ArrowUp||keys.w)player.y-=player.speed*step;
+ if(keys.ArrowDown||keys.s)player.y+=player.speed*step;
+
+ player.x=Math.max(25,Math.min(W-25,player.x));
+ player.y=Math.max(80,Math.min(H-45,player.y));
+
+ // Continuous laser fire
+ if(keys.Space){
+ fireTimer+=dt;
+ if(fireTimer>=230){
+ shoot();
+ fireTimer=0;
+ }
+ }else{
+ fireTimer=230;
+ }
+
+ // Enemies retain their previous speed
+ enemyTimer+=dt;
+ let interval=Math.max(350,1300-level*65);
+ if(enemyTimer>interval){
+ spawnEnemy();
+ enemyTimer=0;
+ }
+
+ bullets.forEach(b=>b.y-=b.speed*step);
+
+ enemies.forEach(e=>{
+ e.y+=e.speed*step;
+ e.x+=Math.sin(e.y*.018)*.45*step;
+
+ if(e.y>H-65&&Math.abs(e.x-player.x)<35){
+ e.y=H+100;
+ health-=10;
+ updateHUD();
+ }
+ });
+
+ for(let i=enemies.length-1;i>=0;i--){
+ let e=enemies[i];
+
+ if(e.y>H+50){
+ enemies.splice(i,1);
+ health-=5;
+ updateHUD();
+ continue;
+ }
+
+ for(let j=bullets.length-1;j>=0;j--){
+ let b=bullets[j];
+ if(Math.hypot(e.x-b.x,e.y-b.y)<e.size+8){
+ bullets.splice(j,1);
+ e.hp--;
+ explosion(e.x,e.y);
+
+ if(e.hp<=0){
+ score+=e.boss?100:20;
+ explosion(e.x,e.y,true);
+ enemies.splice(i,1);
+ updateHUD();
+ }
+ break;
+ }
+ }
+ }
+
+ bullets=bullets.filter(b=>b.y>-30);
+
+ particles.forEach(p=>{
+ p.x+=p.vx*step;
+ p.y+=p.vy*step;
+ p.life-=step;
+ });
+ particles=particles.filter(p=>p.life>0);
+
+ let nextLevel=Math.floor(score/200)+1;
+ if(nextLevel>level){
+ level=nextLevel;
+ updateHUD();
+ document.getElementById("message").textContent="⭐ LEVEL "+level+" UNLOCKED!";
+ setTimeout(()=>{
+ document.getElementById("message").textContent="";
+ },1600);
+ }
+
+ if(health<=0){
+ health=0;
+ updateHUD();
+ running=false;
+ document.getElementById("screen").style.display="flex";
+ document.getElementById("heading").textContent="MISSION OVER";
+ document.getElementById("description").textContent="YOUR SCORE: "+score;
+ document.getElementById("start").textContent="PLAY AGAIN";
+ }
+}
+
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ drawStars(1);
+
+ if(running)drawShip(player.x,player.y,25,"#20dfff");
+
+ enemies.forEach(e=>{
+ drawShip(e.x,e.y,e.size,e.boss?"#ff236b":"#ff673c",true);
+ if(e.boss){
+ ctx.fillStyle="red";
+ ctx.fillRect(e.x-25,e.y-e.size-12,50,5);
+ ctx.fillStyle="#42ff8a";
+ ctx.fillRect(e.x-25,e.y-e.size-12,50*e.hp/5,5);
+ }
+ });
+
+ bullets.forEach(b=>{
+ ctx.shadowBlur=18;
+ ctx.shadowColor="#00eaff";
+ ctx.fillStyle="#8cffff";
+ ctx.fillRect(b.x-3,b.y-15,6,24);
+ ctx.shadowBlur=0;
+ });
+
+ particles.forEach(p=>{
+ ctx.globalAlpha=Math.max(0,p.life/40);
+ ctx.fillStyle=p.color;
+ ctx.fillRect(p.x,p.y,4,4);
+ });
+ ctx.globalAlpha=1;
+}
+
+function loop(time){
+ let dt=Math.min(time-lastTime,40)||16;
+ lastTime=time;
+ update(dt);
+ draw();
+ requestAnimationFrame(loop);
+}
+
+addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();
+ if(e.code==="Space")keys.Space=true;
+ else keys[e.key]=true;
+});
+
+addEventListener("keyup",e=>{
+ if(e.code==="Space")keys.Space=false;
+ else keys[e.key]=false;
+});
+
+function hold(id,key){
+ let el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ keys[key]=true;
+ });
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+ el.addEventListener(ev,()=>keys[key]=false);
+ });
+}
+
+hold("left","ArrowLeft");
+hold("right","ArrowRight");
+
+document.getElementById("fire").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ keys.Space=true;
+});
+
+["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+ document.getElementById("fire").addEventListener(ev,()=>{
+ keys.Space=false;
+ });
+});
+
+document.getElementById("start").onclick=()=>{
+ reset();
+ running=true;
+ document.getElementById("screen").style.display="none";
+ document.getElementById("heading").textContent="🚀 SPACE WAR";
+ document.getElementById("description").textContent="MEHRAN GAMING";
+};
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

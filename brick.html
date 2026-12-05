@@ -112,6 +112,19 @@ button:active {
 </head>
 
 <body>
+  <style>
+*{
+ -webkit-user-select:none;
+ user-select:none;
+ -webkit-touch-callout:none;
+ -webkit-tap-highlight-color:transparent;
+}
+body{touch-action:manipulation}
+canvas,button{touch-action:none}
+</style>
+<script>
+document.addEventListener("contextmenu",function(e){e.preventDefault();});
+</script>
 
 <h1>🧱 BRICK BREAKER</h1>
 <p class="subtitle">MEHRAN GAMING</p>
