@@ -1,0 +1,181 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2048 Puzzle - Mehran Gaming</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;background:#101827;color:white;
+ font-family:Arial,sans-serif;display:flex;justify-content:center;
+ padding:20px 12px;
+}
+.game{width:100%;max-width:470px;text-align:center}
+h1{font-size:48px;margin:5px;color:#f6c344}
+p{color:#cbd5e1}
+.scores{display:flex;gap:10px;margin:18px 0}
+.score{flex:1;background:#253247;padding:12px;border-radius:12px}
+.score span{display:block;color:#f6c344;font-size:23px;font-weight:bold}
+.actions{display:flex;gap:10px;margin-bottom:15px}
+button{
+ border:0;border-radius:10px;padding:12px 15px;
+ background:#f6c344;color:#172033;font-weight:bold;
+ font-size:15px;cursor:pointer;touch-action:manipulation;
+}
+.actions button{flex:1}
+#board{
+ width:min(92vw,420px);height:min(92vw,420px);
+ margin:auto;background:#263449;padding:9px;border-radius:13px;
+ display:grid;grid-template-columns:repeat(4,1fr);
+ grid-template-rows:repeat(4,1fr);gap:9px;
+ touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.cell{
+ background:#3a4a60;border-radius:8px;display:flex;
+ align-items:center;justify-content:center;
+ font-size:clamp(20px,7vw,34px);font-weight:900;color:#263449;
+}
+.v2{background:#eee4da}.v4{background:#ede0c8}
+.v8{background:#f2b179;color:white}
+.v16{background:#f59563;color:white}
+.v32{background:#f67c5f;color:white}
+.v64{background:#f65e3b;color:white}
+.v128{background:#edcf72;font-size:clamp(18px,6vw,28px)}
+.v256{background:#edcc61;font-size:clamp(18px,6vw,28px)}
+.v512{background:#edc850;font-size:clamp(18px,6vw,28px)}
+.v1024{background:#edc53f;font-size:clamp(15px,5vw,24px)}
+.v2048{background:#edc22e;font-size:clamp(15px,5vw,24px)}
+#message{min-height:28px;color:#f6c344;font-weight:bold}
+.help{font-size:13px;color:#aebbd0;margin-top:15px}
+</style>
+</head>
+<body>
+<div class="game">
+ <h1>2048</h1>
+ <p>Join the numbers and reach 2048!</p>
+ <div class="scores">
+  <div class="score">SCORE <span id="score">0</span></div>
+  <div class="score">BEST <span id="best">0</span></div>
+ </div>
+ <div class="actions">
+  <button onclick="newGame()">NEW GAME</button>
+  <button onclick="undo()">UNDO</button>
+ </div>
+ <div id="board"></div>
+ <div id="message"></div>
+ <div class="help">Laptop: Arrow Keys | Mobile: Swipe in any direction</div>
+</div>
+<script>
+let grid,score=0,best=0,previous=null;
+try{best=Number(localStorage.getItem("2048-best"))||0}catch(e){}
+document.getElementById("best").textContent=best;
+
+function copyState(){
+ previous={grid:grid.map(r=>r.slice()),score};
+}
+function newGame(){
+ grid=Array.from({length:4},()=>[0,0,0,0]);
+ score=0;previous=null;
+ addTile();addTile();draw();
+ document.getElementById("message").textContent="";
+}
+function addTile(){
+ let empty=[];
+ grid.forEach((row,r)=>row.forEach((v,c)=>{if(!v)empty.push([r,c])}));
+ if(!empty.length)return;
+ let [r,c]=empty[Math.floor(Math.random()*empty.length)];
+ grid[r][c]=Math.random()<0.9?2:4;
+}
+function draw(){
+ let board=document.getElementById("board");
+ board.innerHTML="";
+ grid.flat().forEach(v=>{
+  let cell=document.createElement("div");
+  cell.className="cell"+(v?" v"+v:"");
+  cell.textContent=v||"";
+  board.appendChild(cell);
+ });
+ document.getElementById("score").textContent=score;
+ document.getElementById("best").textContent=best;
+}
+function move(direction){
+ let old=grid.map(r=>r.slice());
+ let oldScore=score;
+ let rotated=grid.map(r=>r.slice());
+
+ if(direction==="up"||direction==="down"){
+  rotated=rotated[0].map((_,c)=>rotated.map(row=>row[c]));
+ }
+ if(direction==="right"||direction==="down"){
+  rotated=rotated.map(row=>row.reverse());
+ }
+ let changed=false;
+ rotated=rotated.map(row=>{
+  let nums=row.filter(v=>v);
+  let result=[];
+  for(let i=0;i<nums.length;i++){
+   if(nums[i]===nums[i+1]){
+    let merged=nums[i]*2;
+    result.push(merged);score+=merged;i++;
+   }else result.push(nums[i]);
+  }
+  while(result.length<4)result.push(0);
+  return result;
+ });
+ if(direction==="right"||direction==="down")
+  rotated=rotated.map(row=>row.reverse());
+ if(direction==="up"||direction==="down")
+  rotated=rotated[0].map((_,c)=>rotated.map(row=>row[c]));
+
+ changed=JSON.stringify(old)!==JSON.stringify(rotated);
+ if(!changed){score=oldScore;return}
+ previous={grid:old,score:oldScore};
+ grid=rotated;addTile();
+ if(score>best){
+  best=score;
+  try{localStorage.setItem("2048-best",best)}catch(e){}
+ }
+ draw();
+ if(grid.flat().includes(2048))
+  document.getElementById("message").textContent="🎉 You reached 2048!";
+ else if(!canMove())
+  document.getElementById("message").textContent="Game Over! Press New Game.";
+}
+function canMove(){
+ if(grid.flat().includes(0))return true;
+ for(let r=0;r<4;r++)for(let c=0;c<4;c++){
+  if(c<3&&grid[r][c]===grid[r][c+1])return true;
+  if(r<3&&grid[r][c]===grid[r+1][c])return true;
+ }
+ return false;
+}
+function undo(){
+ if(!previous)return;
+ grid=previous.grid;score=previous.score;previous=null;
+ document.getElementById("message").textContent="";
+ draw();
+}
+document.addEventListener("keydown",e=>{
+ let keys={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
+ if(keys[e.key]){
+  e.preventDefault();move(keys[e.key]);
+ }
+});
+let startX=0,startY=0;
+let board=document.getElementById("board");
+board.addEventListener("touchstart",e=>{
+ let t=e.changedTouches[0];startX=t.clientX;startY=t.clientY;
+},{passive:true});
+board.addEventListener("touchend",e=>{
+ let t=e.changedTouches[0];
+ let dx=t.clientX-startX,dy=t.clientY-startY;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;
+ if(Math.abs(dx)>Math.abs(dy))move(dx>0?"right":"left");
+ else move(dy>0?"down":"up");
+},{passive:true});
+newGame();
+</script>
+</body>
+</html>
