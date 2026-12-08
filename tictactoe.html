@@ -53,6 +53,10 @@ body, button, canvas {
   touch-action: manipulation;
 }
 </head>
+<script>
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('selectstart', e => e.preventDefault());
+</script>
 <body>
 <main>
   <h1>Tic-Tac-Toe</h1>
